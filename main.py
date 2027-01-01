@@ -1,4 +1,5 @@
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
 import database
 from schemas import TaskCreate, TaskResponse
 
@@ -7,6 +8,10 @@ app = FastAPI(title="Personal Task Manager API")
 @app.on_event("startup")
 def startup():
     database.init_db()
+
+@app.get("/")
+def serve_frontend():
+    return FileResponse("index.html")
 
 @app.get("/tasks", response_model=list[TaskResponse])
 def read_tasks():
