@@ -1,45 +1,50 @@
-import sqlite3
+import os
+from dotenv import load_dotenv
+from sqlmodel import Field, Session, SQLModel, create_engine, select
 
-DB_NAME = "tasks.db"
+load_dotenv()
 
-def get_connection():
-    conn = sqlite3.connect(DB_NAME)
-    conn.row_factory = sqlite3.Row
-    return conn
+DATABASE_URL = os.getenv("DATABASE_URL")
+engine = create_engine(DATABASE_URL, echo=False)
+
+class Task(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    title: str
+    priority: str = "Medium"
+    completed: bool = False
 
 def init_db():
-    with get_connection() as conn:
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS tasks (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                title TEXT NOT NULL,
-                priority TEXT NOT NULL DEFAULT 'Medium',
-                completed INTEGER NOT NULL DEFAULT 0
-            )
-        """)
+    SQLModel.metadata.create_all(engine)
 
-def create_task(title: str, priority: str = "Medium") -> dict:
-    with get_connection() as conn:
-        cursor = conn.execute(
-            "INSERT INTO tasks (title, priority) VALUES (?, ?)",
-            (title, priority),
-        )
-        task_id = cursor.lastrowid
-        row = conn.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
-        return dict(row)
+def create_task(title: str, priority: str = "Medium") -> Task:
+    with Session(engine) as session:
+        task = Task(title=title, priority=priority)
+        session.add(task)
+        session.commit()
+        session.refresh(task)
+        return task
 
-def get_all_tasks() -> list[dict]:
-    with get_connection() as conn:
-        rows = conn.execute("SELECT * FROM tasks ORDER BY id DESC").fetchall()
-        return [dict(row) for row in rows]
+def get_all_tasks() -> list[Task]:
+    with Session(engine) as session:
+        statement = select(Task).order_by(Task.id.desc())
+        return list(session.exec(statement).all())
 
-def mark_task_completed(task_id: int) -> dict | None:
-    with get_connection() as conn:
-        conn.execute("UPDATE tasks SET completed = 1 WHERE id = ?", (task_id,))
-        row = conn.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
-        return dict(row) if row else None
+def mark_task_completed(task_id: int) -> Task | None:
+    with Session(engine) as session:
+        task = session.get(Task, task_id)
+        if not task:
+            return None
+        task.completed = True
+        session.add(task)
+        session.commit()
+        session.refresh(task)
+        return task
 
 def delete_task(task_id: int) -> bool:
-    with get_connection() as conn:
-        cursor = conn.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
-        return cursor.rowcount > 0
+    with Session(engine) as session:
+        task = session.get(Task, task_id)
+        if not task:
+            return False
+        session.delete(task)
+        session.commit()
+        return True
