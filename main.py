@@ -13,6 +13,13 @@ def startup():
 def serve_frontend():
     return FileResponse("index.html")
 
+@app.get("/health")
+def health_check():
+    tasks = database.get_all_tasks()
+    return {"status": "ok", "database": "neon-postgresql", "total-tasks": len(tasks)}
+def serve_frontend():
+    return FileResponse("index.html")
+
 @app.get("/tasks", response_model=list[TaskResponse])
 def read_tasks():
     return database.get_all_tasks()
